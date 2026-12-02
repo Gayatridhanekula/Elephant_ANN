@@ -9,23 +9,33 @@ import matplotlib.pyplot as plt
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader, random_split
 
-# ==========================================
+# ==========================================================
 # ELEPHANT TYPE IDENTIFICATION USING ANN
 # PYTORCH IMPLEMENTATION
-# ==========================================
+# ==========================================================
 
 print("=" * 65)
 print("ELEPHANT TYPE IDENTIFICATION USING PYTORCH ANN")
 print("=" * 65)
 
-# ==========================================
-# CONFIGURATION
-# ==========================================
+# ==========================================================
+# PROJECT PATHS
+# ==========================================================
 
-DATASET_PATH = r"C:\Users\Gayatri\Downloads\archive\dataset"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+DATASET_PATH = os.path.join(BASE_DIR, "dataset")
 TRAIN_PATH = os.path.join(DATASET_PATH, "train")
 TEST_PATH = os.path.join(DATASET_PATH, "test")
+
+GRAPHS_PATH = os.path.join(BASE_DIR, "graphs")
+MODEL_PATH = os.path.join(BASE_DIR, "ann_implementation.pth")
+
+os.makedirs(GRAPHS_PATH, exist_ok=True)
+
+# ==========================================================
+# CONFIGURATION
+# ==========================================================
 
 IMAGE_SIZE = 64
 BATCH_SIZE = 32
@@ -38,30 +48,47 @@ DEVICE = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
 )
 
-os.makedirs("graphs", exist_ok=True)
-
 print("\nDevice:", DEVICE)
+print("Project directory:", BASE_DIR)
+print("Dataset directory:", DATASET_PATH)
 
-# ==========================================
+# ==========================================================
+# CHECK DATASET FOLDERS
+# ==========================================================
+
+print("\nChecking Dataset Folders...")
+
+required_folders = [
+    TRAIN_PATH,
+    TEST_PATH,
+    os.path.join(TRAIN_PATH, "African"),
+    os.path.join(TRAIN_PATH, "Asian"),
+    os.path.join(TEST_PATH, "African"),
+    os.path.join(TEST_PATH, "Asian")
+]
+
+for folder in required_folders:
+    if not os.path.isdir(folder):
+        raise FileNotFoundError(
+            f"Required dataset folder not found:\n{folder}"
+        )
+
+print("All dataset folders found successfully!")
+
+# ==========================================================
 # IMAGE TRANSFORMATION
-# ==========================================
+# ==========================================================
 
 transform = transforms.Compose([
     transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
     transforms.ToTensor()
 ])
 
-# ==========================================
+# ==========================================================
 # LOAD DATASET
-# ==========================================
+# ==========================================================
 
 print("\nLoading Elephant Dataset...")
-
-if not os.path.isdir(TRAIN_PATH):
-    raise FileNotFoundError(f"Training folder not found: {TRAIN_PATH}")
-
-if not os.path.isdir(TEST_PATH):
-    raise FileNotFoundError(f"Testing folder not found: {TEST_PATH}")
 
 full_train_data = datasets.ImageFolder(
     TRAIN_PATH,
@@ -75,15 +102,43 @@ test_data = datasets.ImageFolder(
 
 if full_train_data.classes != CLASS_NAMES:
     raise ValueError(
-        f"Unexpected training classes: {full_train_data.classes}"
+        f"Training classes should be {CLASS_NAMES}, "
+        f"but found {full_train_data.classes}"
     )
 
 if test_data.classes != CLASS_NAMES:
     raise ValueError(
-        f"Unexpected testing classes: {test_data.classes}"
+        f"Testing classes should be {CLASS_NAMES}, "
+        f"but found {test_data.classes}"
     )
 
-# Split training data into training and validation sets
+# ==========================================================
+# DATASET DETAILS
+# ==========================================================
+
+print("\nDATASET DETAILS")
+print("-" * 45)
+
+print("Classes:", full_train_data.classes)
+print("Total training images:", len(full_train_data))
+print("Total testing images:", len(test_data))
+
+for class_name, class_index in full_train_data.class_to_idx.items():
+
+    class_count = full_train_data.targets.count(class_index)
+
+    print(f"{class_name} training images: {class_count}")
+
+for class_name, class_index in test_data.class_to_idx.items():
+
+    class_count = test_data.targets.count(class_index)
+
+    print(f"{class_name} testing images: {class_count}")
+
+# ==========================================================
+# TRAINING AND VALIDATION SPLIT
+# ==========================================================
+
 train_size = int(0.8 * len(full_train_data))
 validation_size = len(full_train_data) - train_size
 
@@ -111,16 +166,15 @@ test_loader = DataLoader(
     shuffle=False
 )
 
-print("\nDATASET DETAILS")
-print("Classes:", full_train_data.classes)
-print("Total Training Folder Images:", len(full_train_data))
-print("Training Images:", len(train_data))
-print("Validation Images:", len(validation_data))
-print("Testing Images:", len(test_data))
+print("\nDATA SPLIT")
+print("-" * 45)
+print("Training images:", len(train_data))
+print("Validation images:", len(validation_data))
+print("Testing images:", len(test_data))
 
-# ==========================================
-# ANN MODEL
-# ==========================================
+# ==========================================================
+# ANN MODEL ARCHITECTURE
+# ==========================================================
 
 class ElephantANN(nn.Module):
 
@@ -128,6 +182,7 @@ class ElephantANN(nn.Module):
         super(ElephantANN, self).__init__()
 
         self.network = nn.Sequential(
+
             nn.Flatten(),
 
             nn.Linear(IMAGE_SIZE * IMAGE_SIZE * 3, 256),
@@ -149,11 +204,12 @@ class ElephantANN(nn.Module):
 ann_model = ElephantANN().to(DEVICE)
 
 print("\nANN MODEL ARCHITECTURE")
+print("-" * 45)
 print(ann_model)
 
-# ==========================================
-# LOSS AND OPTIMIZER
-# ==========================================
+# ==========================================================
+# LOSS FUNCTION AND OPTIMIZER
+# ==========================================================
 
 criterion = nn.CrossEntropyLoss()
 
@@ -162,29 +218,34 @@ optimizer = optim.Adam(
     lr=LEARNING_RATE
 )
 
-# ==========================================
+# ==========================================================
 # LIVE TRAINING GRAPHS
-# ==========================================
+# ==========================================================
 
 plt.ion()
 
 fig, axes = plt.subplots(1, 2, figsize=(13, 5))
 
-fig.suptitle("ELEPHANT TYPE IDENTIFICATION - ANN LIVE GRAPHS")
+fig.suptitle(
+    "ELEPHANT TYPE IDENTIFICATION - ANN LIVE TRAINING"
+)
 
 plt.show(block=False)
 
 epochs_list = []
+
 train_accuracies = []
 validation_accuracies = []
+
 train_losses = []
 validation_losses = []
 
-# ==========================================
-# TRAINING ANN
-# ==========================================
+# ==========================================================
+# ANN TRAINING
+# ==========================================================
 
-print("\nStarting ANN Training...")
+print("\nSTARTING ANN TRAINING...")
+print("=" * 65)
 
 for epoch in range(EPOCHS):
 
@@ -193,6 +254,10 @@ for epoch in range(EPOCHS):
     running_loss = 0.0
     correct = 0
     total = 0
+
+    # ------------------------------------------------------
+    # TRAINING PHASE
+    # ------------------------------------------------------
 
     for batch_index, (images, labels) in enumerate(train_loader):
 
@@ -227,9 +292,9 @@ for epoch in range(EPOCHS):
     train_loss = running_loss / total
     train_accuracy = correct / total
 
-    # ======================================
-    # VALIDATION
-    # ======================================
+    # ------------------------------------------------------
+    # VALIDATION PHASE
+    # ------------------------------------------------------
 
     ann_model.eval()
 
@@ -248,37 +313,55 @@ for epoch in range(EPOCHS):
 
             loss = criterion(outputs, labels)
 
-            validation_loss_total += loss.item() * images.size(0)
+            validation_loss_total += (
+                loss.item() * images.size(0)
+            )
 
             _, predicted = torch.max(outputs, 1)
 
             validation_total += labels.size(0)
-            validation_correct += (predicted == labels).sum().item()
 
-    validation_loss = validation_loss_total / validation_total
-    validation_accuracy = validation_correct / validation_total
+            validation_correct += (
+                predicted == labels
+            ).sum().item()
 
-    # ======================================
-    # PRINT LIVE RESULTS
-    # ======================================
+    validation_loss = (
+        validation_loss_total / validation_total
+    )
 
-    print("\n" + "-" * 55)
+    validation_accuracy = (
+        validation_correct / validation_total
+    )
+
+    # ------------------------------------------------------
+    # DISPLAY EPOCH RESULTS
+    # ------------------------------------------------------
+
+    print("\n" + "=" * 55)
     print(f"ANN EPOCH [{epoch + 1}/{EPOCHS}]")
+
     print(f"Training Loss: {train_loss:.4f}")
     print(f"Training Accuracy: {train_accuracy * 100:.2f}%")
+
     print(f"Validation Loss: {validation_loss:.4f}")
-    print(f"Validation Accuracy: {validation_accuracy * 100:.2f}%")
-    print("-" * 55)
+    print(
+        f"Validation Accuracy: "
+        f"{validation_accuracy * 100:.2f}%"
+    )
+
+    print("=" * 55)
 
     epochs_list.append(epoch + 1)
+
     train_losses.append(train_loss)
     train_accuracies.append(train_accuracy)
+
     validation_losses.append(validation_loss)
     validation_accuracies.append(validation_accuracy)
 
-    # ======================================
-    # UPDATE LIVE ACCURACY GRAPH
-    # ======================================
+    # ------------------------------------------------------
+    # LIVE ACCURACY GRAPH
+    # ------------------------------------------------------
 
     axes[0].clear()
 
@@ -302,9 +385,9 @@ for epoch in range(EPOCHS):
     axes[0].legend()
     axes[0].grid(True)
 
-    # ======================================
-    # UPDATE LIVE LOSS GRAPH
-    # ======================================
+    # ------------------------------------------------------
+    # LIVE LOSS GRAPH
+    # ------------------------------------------------------
 
     axes[1].clear()
 
@@ -329,14 +412,15 @@ for epoch in range(EPOCHS):
     axes[1].grid(True)
 
     fig.tight_layout()
+
     fig.canvas.draw()
     fig.canvas.flush_events()
 
     plt.pause(0.1)
 
-# ==========================================
+# ==========================================================
 # FINAL TEST EVALUATION
-# ==========================================
+# ==========================================================
 
 print("\nEvaluating ANN on Test Dataset...")
 
@@ -362,48 +446,64 @@ with torch.no_grad():
         _, predicted = torch.max(outputs, 1)
 
         test_total += labels.size(0)
-        test_correct += (predicted == labels).sum().item()
+
+        test_correct += (
+            predicted == labels
+        ).sum().item()
 
 test_loss = test_loss_total / test_total
 test_accuracy = test_correct / test_total
 
-# ==========================================
-# FINAL RESULTS
-# ==========================================
+# ==========================================================
+# FINAL ANN RESULTS
+# ==========================================================
 
-print("\n" + "=" * 60)
+print("\n" + "=" * 65)
 print("ANN FINAL RESULTS")
-print("=" * 60)
+print("=" * 65)
 
 print(f"Test Loss: {test_loss:.4f}")
 print(f"Test Accuracy: {test_accuracy * 100:.2f}%")
 
-# ==========================================
+# ==========================================================
 # SAVE PYTORCH MODEL
-# ==========================================
+# ==========================================================
 
 torch.save(
     ann_model.state_dict(),
-    "ann_implementation.pth"
+    MODEL_PATH
 )
 
-print("\nANN Model Saved Successfully!")
+print("\nANN Model Saved:", MODEL_PATH)
 
-# ==========================================
-# SAVE LIVE GRAPHS
-# ==========================================
+# ==========================================================
+# SAVE LIVE TRAINING GRAPH
+# ==========================================================
+
+graph_file = os.path.join(
+    GRAPHS_PATH,
+    "ann_live_training_graph.png"
+)
 
 fig.savefig(
-    "graphs/ann_live_training_graph.png",
-    dpi=300
+    graph_file,
+    dpi=300,
+    bbox_inches="tight"
 )
 
-# ==========================================
+print("ANN Graph Saved:", graph_file)
+
+# ==========================================================
 # SAVE TRAINING HISTORY
-# ==========================================
+# ==========================================================
+
+history_file = os.path.join(
+    GRAPHS_PATH,
+    "ann_history.npz"
+)
 
 np.savez(
-    "graphs/ann_history.npz",
+    history_file,
     accuracy=train_accuracies,
     val_accuracy=validation_accuracies,
     loss=train_losses,
@@ -412,11 +512,18 @@ np.savez(
     test_loss=test_loss
 )
 
+print("ANN History Saved:", history_file)
+
+# ==========================================================
+# DISPLAY FINAL GRAPH
+# ==========================================================
+
 plt.ioff()
 plt.show()
 
-print("\nANN Graph Saved Successfully!")
-print("ANN Training History Saved Successfully!")
+# ==========================================================
+# COMPLETION
+# ==========================================================
 
 print("\n" + "=" * 65)
 print("ELEPHANT ANN EXECUTION COMPLETED SUCCESSFULLY")
